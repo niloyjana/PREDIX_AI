@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>PREDIX-AI | Predictive Maintenance Platform</title>
+
+  <!-- Google Fonts -->
+  <link
+    href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap"
+    rel="stylesheet" />
+
+  <!-- External Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+  <!-- Our CSS -->
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body>
+  <div class="app">
+
+    <!-- ── TOPBAR ─────────────────────────────────────────────── -->
+    <div class="topbar">
+      <div class="logo">
+        <div class="logo-icon">⚙</div>
+        <div>
+          PREDIX-AI
+          <div class="logo-sub">PREDICTIVE MAINTENANCE PLATFORM</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="live-pill">
+          <div class="dot"></div>LIVE
+        </div>
+        <div class="topbar-stat">Machines: <span id="tb-machines">—</span></div>
+        <div class="topbar-stat">Records: <span id="tb-records">—</span></div>
+        <div class="topbar-stat">Alerts: <span id="tb-alerts" style="color:var(--red)">—</span></div>
+        <button class="back-btn" id="back-btn" style="display:none" onclick="goBack()">← Upload New CSV</button>
+      </div>
+    </div>
+
+    <!-- ── LOADING OVERLAY ────────────────────────────────────── -->
+    <div class="progress-overlay" id="progress-overlay">
+      <div class="progress-title">ANALYSING SENSOR DATA</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar-fill" id="progress-fill"></div>
+      </div>
+      <div class="progress-step" id="progress-step">Parsing CSV...</div>
+    </div>
+
+    <!-- ── UPLOAD PAGE ────────────────────────────────────────── -->
+    <div class="upload-section" id="upload-section">
+      <div class="upload-card fadein">
+        <div class="upload-icon">🏭</div>
+        <div class="upload-title">AI PREDICTIVE MAINTENANCE</div>
+        <div class="upload-sub">
+          Upload your machine sensor CSV file and get instant AI-powered failure
+          predictions, anomaly scores, health scores, and maintenance recommendations
+          for all machines.
+        </div>
+
+        <div class="drop-zone" id="drop-zone">
+          <input type="file" id="csv-input" accept=".csv" />
+          <div style="font-size:32px;margin-bottom:10px">📂</div>
+          <div style="font-weight:600;font-size:15px;color:var(--text)">Drop your CSV file here</div>
+          <div class="drop-text">or <b>click to browse</b> from your computer</div>
+        </div>
+
+        <div class="file-info" id="file-info">
+          📄 <span id="file-name-show"></span>
+        </div>
+
+        <button class="btn-upload" id="analyse-btn" onclick="startAnalysis()" disabled>
+          ANALYSE DATA
+        </button>
+        <br />
+        <button class="sample-btn" onclick="loadSampleData()">
+          ⚡ Use Sample Data (no CSV needed)
+        </button>
+      </div>
+
+      <div style="font-size:12px;color:var(--muted);text-align:center;max-width:480px">
+        Expected columns:
+        <span style="color:var(--cyan);font-family:var(--mono);font-size:11px">
+          Machine_ID, Temperature, Vibration, Pressure, RPM, Voltage,
+          Current, Operating_Hours, Load, Humidity, Failure_Label
+        </span>
+      </div>
+    </div>
+
+    <!-- ── DASHBOARD ──────────────────────────────────────────── -->
+    <div class="dashboard" id="dashboard">
+
+      <!-- KPI Row -->
+      <div class="kpi-row" id="kpi-row"></div>
+
+      <!-- Sensor Chart + Health Gauge -->
+      <div class="grid-left-big">
+        <div class="panel fadein" style="animation-delay:.1s">
+          <div class="panel-title">
+            Sensor Readings — Selected Machine
+            <span class="accent" id="chart-machine-label"></span>
+          </div>
+          <div class="machine-selector" id="machine-selector"></div>
+          <div class="chart-wrap" style="height:220px">
+            <canvas id="sensor-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="panel fadein" style="animation-delay:.15s">
+          <div class="panel-title">Health <span class="accent">Gauge</span></div>
+          <div class="gauge-container">
+            <canvas id="gauge-chart" width="200" height="120"></canvas>
+            <div class="gauge-num" id="gauge-num" style="color:var(--green)">—</div>
+            <div class="gauge-label">Health Score</div>
+            <div style="margin-top:10px" id="gauge-badge"></div>
+          </div>
+          <div style="margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div style="background:var(--bg4);border-radius:8px;padding:10px;text-align:center">
+              <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Fail Prob
+              </div>
+              <div style="font-family:var(--mono);font-size:20px;color:var(--red)" id="detail-fp">—</div>
+            </div>
+            <div style="background:var(--bg4);border-radius:8px;padding:10px;text-align:center">
+              <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px">Anomaly</div>
+              <div style="font-family:var(--mono);font-size:20px;color:var(--amber)" id="detail-an">—</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Failure Prob Chart + Recommendations -->
+      <div class="grid2">
+        <div class="panel fadein" style="animation-delay:.2s">
+          <div class="panel-title">Failure Probability — <span class="accent">All Machines</span></div>
+          <div class="chart-wrap" style="height:200px">
+            <canvas id="failprob-chart"></canvas>
+          </div>
+        </div>
+        <div class="panel fadein" style="animation-delay:.25s">
+          <div class="panel-title">Maintenance <span class="accent">Recommendations</span></div>
+          <div class="rec-list" id="rec-list"></div>
+        </div>
+      </div>
+
+      <!-- Machine Table + Anomaly Heatmap -->
+      <div class="grid-left-big">
+        <div class="panel fadein" style="animation-delay:.3s">
+          <div class="panel-title">Machine Health <span class="accent">Ranking</span></div>
+          <div style="overflow-x:auto">
+            <table class="machine-table" id="machine-table">
+              <thead>
+                <tr>
+                  <th>Machine</th>
+                  <th>Health</th>
+                  <th>Fail Prob</th>
+                  <th>Anomaly</th>
+                  <th>Temp °C</th>
+                  <th>Vibration</th>
+                  <th>Pressure</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="machine-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel fadein" style="animation-delay:.35s">
+          <div class="panel-title">Anomaly <span class="accent">Heatmap</span></div>
+          <div class="chart-wrap" style="height:220px">
+            <canvas id="heatmap-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Health Distribution + Alerts + Log -->
+      <div class="grid3">
+        <div class="panel fadein" style="animation-delay:.4s">
+          <div class="panel-title">Health Score <span class="accent">Distribution</span></div>
+          <div class="chart-wrap" style="height:160px">
+            <canvas id="health-dist-chart"></canvas>
+          </div>
+        </div>
+        <div class="panel fadein" style="animation-delay:.45s">
+          <div class="panel-title">⚠ Active <span class="accent">Alerts</span></div>
+          <div id="alerts-panel" style="max-height:200px;overflow-y:auto"></div>
+        </div>
+        <div class="panel fadein" style="animation-delay:.5s">
+          <div class="panel-title">Analysis <span class="accent">Log</span></div>
+          <div class="log-box" id="log-box"></div>
+        </div>
+      </div>
+
+    </div><!-- end dashboard -->
+
+  </div><!-- end app -->
+
+  <!-- Our JavaScript (loaded last so HTML is ready) -->
+  <script src="app.js"></script>
+</body>
+
+</html>
